@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import * as TWEEN from '@tweenjs/tween.js';
 import { playSproutChime } from './audio';
+import { FlowerSpec, FlowerSpecies, createSeededRandom } from './state';
 
-export const FLOWER_PALETTES = {
-    tulips: [0xFF9AA2, 0xFFB7B2, 0xFFDAC1, 0xF8B195],
-    daisies: [0xFFFFFF, 0xFFF9F0, 0xFFEEF2],
+export const FLOWER_PALETTES: Record<FlowerSpecies, number[]> = {
+    tulip: [0xFF9AA2, 0xFFB7B2, 0xFFDAC1, 0xF8B195],
+    daisy: [0xFFFFFF, 0xFFF9F0, 0xFFEEF2],
     lavender: [0xC7B8EA, 0xB5A4E3, 0xD4C5F9],
-    hydrangea: [0xA8DADC, 0xC5E8ED, 0xE0BBE4, 0xD291BC]
+    fluffy: [0xA8DADC, 0xC5E8ED, 0xE0BBE4, 0xD291BC],
 };
 
-function pick<T>(arr: T[]): T {
-    return arr[Math.floor(Math.random() * arr.length)];
+function pickWithRng<T>(arr: T[], rng: () => number): T {
+    return arr[Math.floor(rng() * arr.length)];
 }
 
 const stemMaterial = new THREE.MeshStandardMaterial({
     color: 0x789262,
     roughness: 0.6,
-    metalness: 0.05
+    metalness: 0.05,
 });
 
 export function createTulipMesh(color: number): THREE.Group {
@@ -25,13 +26,12 @@ export function createTulipMesh(color: number): THREE.Group {
         color,
         roughness: 0.35,
         metalness: 0.05,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
     });
 
     const petalGeo = new THREE.SphereGeometry(0.2, 16, 16, 0, Math.PI);
     petalGeo.scale(0.8, 1.4, 0.4);
 
-    // Inner petals
     for (let i = 0; i < 3; i++) {
         const petal = new THREE.Mesh(petalGeo, petalMat);
         petal.rotation.y = (i * Math.PI * 2) / 3;
@@ -40,7 +40,6 @@ export function createTulipMesh(color: number): THREE.Group {
         group.add(petal);
     }
 
-    // Outer petals
     for (let i = 0; i < 3; i++) {
         const petal = new THREE.Mesh(petalGeo, petalMat);
         petal.rotation.y = (i * Math.PI * 2) / 3 + Math.PI / 3;
@@ -59,7 +58,7 @@ export function createTulipMesh(color: number): THREE.Group {
     return group;
 }
 
-export function createDaisyMesh(): THREE.Group {
+export function createDaisyMesh(color: number): THREE.Group {
     const group = new THREE.Group();
 
     const centerGeo = new THREE.CylinderGeometry(0.14, 0.12, 0.08, 16);
@@ -82,9 +81,9 @@ export function createDaisyMesh(): THREE.Group {
     petalGeo.translate(0, 0.16, 0);
 
     const petalMat = new THREE.MeshStandardMaterial({
-        color: pick(FLOWER_PALETTES.daisies),
+        color,
         roughness: 0.25,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
     });
 
     const count = 12;
@@ -100,20 +99,19 @@ export function createDaisyMesh(): THREE.Group {
     return group;
 }
 
-export function createLavenderMesh(): THREE.Group {
+export function createLavenderMesh(color: number): THREE.Group {
     const group = new THREE.Group();
     const budGeo = new THREE.SphereGeometry(0.075, 8, 8);
-    const chosenColor = pick(FLOWER_PALETTES.lavender);
-    const budMat = new THREE.MeshStandardMaterial({ color: chosenColor, roughness: 0.45 });
+    const budMat = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
 
     for (let i = 0; i < 11; i++) {
         const ringCount = 3 + (i % 2);
         const yOffset = i * 0.085;
-        const taper = Math.max(0.4, 1 - (i * 0.06));
+        const taper = Math.max(0.4, 1 - i * 0.06);
 
         for (let j = 0; j < ringCount; j++) {
             const bud = new THREE.Mesh(budGeo, budMat);
-            const angle = (j / ringCount) * Math.PI * 2 + (i * 0.5);
+            const angle = (j / ringCount) * Math.PI * 2 + i * 0.5;
             bud.position.set(
                 Math.cos(angle) * (0.07 * taper),
                 yOffset,
@@ -126,9 +124,8 @@ export function createLavenderMesh(): THREE.Group {
     return group;
 }
 
-export function createFluffyBlossomMesh(): THREE.Group {
+export function createFluffyBlossomMesh(color: number): THREE.Group {
     const group = new THREE.Group();
-    const color = pick(FLOWER_PALETTES.hydrangea);
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.3 });
     const floretPetalGeo = new THREE.SphereGeometry(0.045, 8, 8);
     floretPetalGeo.scale(1.1, 0.4, 0.8);
@@ -161,18 +158,33 @@ export function createFluffyBlossomMesh(): THREE.Group {
     return group;
 }
 
-export function createFlower(): THREE.Group {
-    const flowerRig = new THREE.Group();
+export function generateFlowerSpec(
+    speciesChoice: 'mix' | FlowerSpecies = 'mix',
+    colorChoice: number | null = null
+): FlowerSpec {
+    const seed = Math.floor(Math.random() * 1_000_000);
+    const rng = createSeededRandom(seed);
+    const varieties: FlowerSpecies[] = ['tulip', 'daisy', 'lavender', 'fluffy'];
+    const species = speciesChoice === 'mix' ? pickWithRng(varieties, rng) : speciesChoice;
+    const color = colorChoice !== null ? colorChoice : pickWithRng(FLOWER_PALETTES[species], rng);
+    return { species, color, seed };
+}
 
-    const startX = (Math.random() - 0.5) * 0.55;
-    const startZ = (Math.random() - 0.5) * 0.55;
-    const height = 1.35 + Math.random() * 1.35;
-    const bendX = startX + (Math.random() - 0.5) * 1.2;
-    const bendZ = startZ + (Math.random() - 0.5) * 1.2;
+export function createFlowerFromSpec(spec: FlowerSpec, silent = false): THREE.Group {
+    const flowerRig = new THREE.Group();
+    const rng = createSeededRandom(spec.seed);
+
+    const startX = (rng() - 0.5) * 0.55;
+    const startZ = (rng() - 0.5) * 0.55;
+    const height = 1.35 + rng() * 1.35;
+    const bendX = startX + (rng() - 0.5) * 1.2;
+    const bendZ = startZ + (rng() - 0.5) * 1.2;
+    const midJitter = (rng() - 0.5) * 0.25;
+    const leafRotY = rng() * Math.PI;
 
     const curve = new THREE.QuadraticBezierCurve3(
         new THREE.Vector3(startX, 1.05, startZ),
-        new THREE.Vector3((startX + bendX) / 2 + (Math.random() - 0.5) * 0.25, 1.05 + height * 0.55, (startZ + bendZ) / 2),
+        new THREE.Vector3((startX + bendX) / 2 + midJitter, 1.05 + height * 0.55, (startZ + bendZ) / 2),
         new THREE.Vector3(bendX, 1.05 + height, bendZ)
     );
 
@@ -186,18 +198,15 @@ export function createFlower(): THREE.Group {
     leafGeo.scale(0.35, 1.3, 0.12);
     const leafMesh = new THREE.Mesh(leafGeo, stemMaterial);
     leafMesh.position.copy(curve.getPoint(0.42));
-    leafMesh.rotation.set(0.4, Math.random() * Math.PI, 0.5);
+    leafMesh.rotation.set(0.4, leafRotY, 0.5);
     flowerRig.add(leafMesh);
 
-    // Variety
-    const varieties = ['tulip', 'daisy', 'lavender', 'fluffy'];
-    const chosen = pick(varieties);
+    // Flower Head
     let head: THREE.Group;
-
-    if (chosen === 'tulip') head = createTulipMesh(pick(FLOWER_PALETTES.tulips));
-    else if (chosen === 'daisy') head = createDaisyMesh();
-    else if (chosen === 'lavender') head = createLavenderMesh();
-    else head = createFluffyBlossomMesh();
+    if (spec.species === 'tulip') head = createTulipMesh(spec.color);
+    else if (spec.species === 'daisy') head = createDaisyMesh(spec.color);
+    else if (spec.species === 'lavender') head = createLavenderMesh(spec.color);
+    else head = createFluffyBlossomMesh(spec.color);
 
     head.position.copy(curve.getPoint(1.0));
     head.lookAt(curve.getPoint(0.95));
@@ -212,7 +221,9 @@ export function createFlower(): THREE.Group {
         .easing(TWEEN.Easing.Back.Out)
         .start();
 
-    playSproutChime();
+    if (!silent) {
+        playSproutChime();
+    }
 
     return flowerRig;
 }

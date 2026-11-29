@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import * as TWEEN from '@tweenjs/tween.js';
 import { createVaseAssembly } from './vase';
-import { createFlower } from './flowers';
+import { generateFlowerSpec, createFlowerFromSpec } from './flowers';
 import { playWaterSound } from './audio';
 import { setupUI, showToast, hideInstruction } from './ui';
+import {
+  SpeciesFilter,
+  decodeBouquetFromUrl,
+} from './state';
+import { generateSpotifyStyleCard } from './shareCard';
+
+// --- Decode Initial State (Default or Shared Gift URL) ---
+const { config: bouquetConfig, isShared } = decodeBouquetFromUrl();
 
 // --- Scene Setup ---
 const container = document.getElementById('canvas-container') as HTMLDivElement;
@@ -12,14 +20,19 @@ const scene = new THREE.Scene();
 const DAY_BG = 0xF7EFE5;
 const NIGHT_BG = 0x1E1B2E;
 
-scene.background = new THREE.Color(DAY_BG);
-scene.fog = new THREE.FogExp2(DAY_BG, 0.03);
+scene.background = new THREE.Color(bouquetConfig.isNight ? NIGHT_BG : DAY_BG);
+scene.fog = new THREE.FogExp2(bouquetConfig.isNight ? NIGHT_BG : DAY_BG, 0.03);
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.position.set(0, 3.0, 11.8);
 camera.lookAt(0, 0.2, 0);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  preserveDrawingBuffer: true,
+  powerPreference: 'high-performance',
+});
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -30,7 +43,6 @@ container.appendChild(renderer.domElement);
 
 // --- High-DPI Canvas Text Engine (Immune to Browser Dark-Mode Inversion) ---
 const titleCanvas = document.getElementById('title-canvas') as HTMLCanvasElement;
-let isNight = false;
 
 function renderTitleCanvas(): void {
   if (!titleCanvas) return;
@@ -48,21 +60,22 @@ function renderTitleCanvas(): void {
 
   ctx.clearRect(0, 0, width, height);
 
-  // Scaled title to fit narrow phones comfortably
-  const titleSize = width < 280 ? 20 : 23;
+  const recipientLabel =
+    bouquetConfig.recipient && bouquetConfig.recipient.toLowerCase() !== 'there'
+      ? `Some flowers for ${bouquetConfig.recipient}`
+      : 'Some flowers for you';
+
+  const titleSize = width < 280 ? 19 : 22;
   ctx.font = `700 ${titleSize}px "Playfair Display", Georgia, serif`;
-  ctx.fillStyle = isNight ? '#F3E8FF' : '#2D2D2D';
-  ctx.fillText('Some flowers for you', 0, 28);
+  ctx.fillStyle = bouquetConfig.isNight ? '#F3E8FF' : '#2D2D2D';
+  ctx.fillText(recipientLabel, 0, 28, width);
 
   ctx.font = '500 11.5px "Plus Jakarta Sans", sans-serif';
-  ctx.fillStyle = isNight ? '#D8B4FE' : '#5A5A5A';
-  ctx.fillText('Drag to spin • Tap the vase to blossom', 0, 52);
+  ctx.fillStyle = bouquetConfig.isNight ? '#D8B4FE' : '#5A5A5A';
+  ctx.fillText('Drag to spin • Tap the vase to blossom', 0, 52, width);
 }
 
-// Render once Google Fonts are loaded
-document.fonts.ready.then(() => {
-  renderTitleCanvas();
-});
+document.fonts.ready.then(() => renderTitleCanvas());
 
 // --- Lighting Rig ---
 const ambientLight = new THREE.AmbientLight(0xfff3e6, 0.75);
@@ -85,21 +98,51 @@ bouquetGlow.position.set(0, 1.8, 0);
 scene.add(bouquetGlow);
 
 // --- Positioned Rig ---
-const { gardenRig, vaseGroup, tagGroup, vaseMesh, soilMesh } = createVaseAssembly();
-const BASE_RIG_Y = -0.95;
-gardenRig.position.y = BASE_RIG_Y;
+const { gardenRig, vaseGroup, tagGroup, vaseMesh, soilMesh, setVaseColors } = createVaseAssembly();
+setVaseColors(bouquetConfig.vaseColor, bouquetConfig.rimColor);
+
+let targetRigX = 0;
+let targetRigY = -0.95;
+let currentRigY = -0.95;
+gardenRig.position.y = currentRigY;
 scene.add(gardenRig);
+
+function handleStudioToggle(isOpen: boolean): void {
+  const isDesktop = window.innerWidth >= 768;
+  if (isOpen) {
+    if (isDesktop) {
+      targetRigX = -1.45;
+      targetRigY = -0.95;
+      new TWEEN.Tween(camera.position).to({ z: 12.2 }, 400).easing(TWEEN.Easing.Cubic.Out).start();
+    } else {
+      targetRigX = 0;
+      targetRigY = 0.55;
+      new TWEEN.Tween(camera.position).to({ z: 13.8 }, 400).easing(TWEEN.Easing.Cubic.Out).start();
+    }
+  } else {
+    targetRigX = 0;
+    targetRigY = -0.95;
+    new TWEEN.Tween(camera.position).to({ z: 11.8 }, 400).easing(TWEEN.Easing.Cubic.Out).start();
+  }
+}
 
 const flowersGroup = new THREE.Group();
 gardenRig.add(flowersGroup);
 const flowerInstances: THREE.Group[] = [];
 
-function spawnOneFlower(): void {
-  const flower = createFlower();
+function spawnFlower(
+  speciesChoice: SpeciesFilter = 'mix',
+  colorChoice: number | null = null,
+  silent = false
+): void {
+  const spec = generateFlowerSpec(speciesChoice, colorChoice);
+  bouquetConfig.flowers.push(spec);
+  const flower = createFlowerFromSpec(spec, silent);
   flowersGroup.add(flower);
   flowerInstances.push(flower);
 
   if (flowerInstances.length > 36) {
+    bouquetConfig.flowers.shift();
     const oldest = flowerInstances.shift();
     if (oldest) {
       new TWEEN.Tween(oldest.scale)
@@ -108,6 +151,27 @@ function spawnOneFlower(): void {
         .start();
     }
   }
+}
+
+function undoLastFlower(): void {
+  if (flowerInstances.length === 0) return;
+  bouquetConfig.flowers.pop();
+  const last = flowerInstances.pop();
+  if (last) {
+    new TWEEN.Tween(last.scale)
+      .to({ x: 0.001, y: 0.001, z: 0.001 }, 280)
+      .onComplete(() => flowersGroup.remove(last))
+      .start();
+  }
+}
+
+function clearAllFlowers(): void {
+  bouquetConfig.flowers = [];
+  while (flowerInstances.length > 0) {
+    const fl = flowerInstances.pop();
+    if (fl) flowersGroup.remove(fl);
+  }
+  showToast('Vase cleared — ready for your design!', '✨');
 }
 
 // --- Floating Particles ---
@@ -123,7 +187,7 @@ for (let i = 0; i < particleCount * 3; i += 3) {
   particleVelocities.push({
     x: (Math.random() - 0.5) * 0.004,
     y: 0.002 + Math.random() * 0.005,
-    z: (Math.random() - 0.5) * 0.004
+    z: (Math.random() - 0.5) * 0.004,
   });
 }
 particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
@@ -150,7 +214,7 @@ const particleMat = new THREE.PointsMaterial({
   transparent: true,
   opacity: 0.55,
   blending: THREE.AdditiveBlending,
-  depthWrite: false
+  depthWrite: false,
 });
 const particles = new THREE.Points(particleGeo, particleMat);
 scene.add(particles);
@@ -183,12 +247,16 @@ function triggerWatering(): void {
         roughness: 0.1,
         metalness: 0.8,
         transparent: true,
-        opacity: 0.85
+        opacity: 0.85,
       });
       const drop = new THREE.Mesh(dropGeo, dropMat);
       const rad = 0.7 * Math.random();
       const ang = Math.random() * Math.PI * 2;
-      drop.position.set(Math.cos(ang) * rad, 3.8 + Math.random() * 0.4, Math.sin(ang) * rad);
+      drop.position.set(
+        targetRigX + Math.cos(ang) * rad,
+        3.8 + Math.random() * 0.4,
+        Math.sin(ang) * rad
+      );
       scene.add(drop);
 
       new TWEEN.Tween(drop.position)
@@ -199,29 +267,29 @@ function triggerWatering(): void {
     }, i * 30);
   }
 
-  showToast("💧 Refreshed & hydrated!", "🌱");
+  showToast('💧 Refreshed & hydrated!', '🌱');
 }
 
 // --- Atmosphere Theme ---
-function toggleAtmosphere(): void {
-  isNight = !isNight;
+function applyAtmosphere(night: boolean, silent = false): void {
+  bouquetConfig.isNight = night;
   const themeBtn = document.getElementById('theme-btn');
   const badgePill = document.getElementById('badge-pill');
   const actionDock = document.getElementById('action-dock');
 
-  renderTitleCanvas(); // Re-render canvas text colors immediately
+  renderTitleCanvas();
 
-  const targetBg = new THREE.Color(isNight ? NIGHT_BG : DAY_BG);
-  const targetSunColor = new THREE.Color(isNight ? 0xB5C5FF : 0xfffaed);
-  const targetAmbient = new THREE.Color(isNight ? 0x483D69 : 0xfff3e6);
+  const targetBg = new THREE.Color(night ? NIGHT_BG : DAY_BG);
+  const targetSunColor = new THREE.Color(night ? 0xB5C5FF : 0xfffaed);
+  const targetAmbient = new THREE.Color(night ? 0x483D69 : 0xfff3e6);
 
-  new TWEEN.Tween(scene.background).to(targetBg, 900).start();
+  new TWEEN.Tween(scene.background).to(targetBg, 700).start();
   // @ts-ignore
-  new TWEEN.Tween(scene.fog.color).to(targetBg, 900).start();
-  new TWEEN.Tween(sunLight.color).to(targetSunColor, 900).start();
-  new TWEEN.Tween(ambientLight.color).to(targetAmbient, 900).start();
+  new TWEEN.Tween(scene.fog.color).to(targetBg, 700).start();
+  new TWEEN.Tween(sunLight.color).to(targetSunColor, 700).start();
+  new TWEEN.Tween(ambientLight.color).to(targetAmbient, 700).start();
 
-  if (isNight) {
+  if (night) {
     sunLight.intensity = 0.85;
     ambientLight.intensity = 0.65;
     bouquetGlow.intensity = 2.6;
@@ -232,7 +300,7 @@ function toggleAtmosphere(): void {
     actionDock?.classList.replace('glass-card', 'glass-card-night');
     badgePill?.classList.replace('glass-card', 'glass-card-night');
     badgePill?.classList.replace('text-amber-950', 'text-purple-200');
-    showToast("Dreamy twilight mode", "✨");
+    if (!silent) showToast('Dreamy twilight mode', '✨');
   } else {
     sunLight.intensity = 1.35;
     ambientLight.intensity = 0.75;
@@ -244,19 +312,62 @@ function toggleAtmosphere(): void {
     actionDock?.classList.replace('glass-card-night', 'glass-card');
     badgePill?.classList.replace('glass-card-night', 'glass-card');
     badgePill?.classList.replace('text-purple-200', 'text-amber-950');
-    showToast("Warm afternoon sunshine", "☀️");
+    if (!silent) showToast('Warm afternoon sunshine', '☀️');
   }
 }
 
-// --- Wire UI Events ---
-setupUI(
-  () => {
-    spawnOneFlower();
-    hideInstruction();
+// --- Clean Centered Snapshot Capture for Story Card ---
+function captureCenteredBouquet(): HTMLCanvasElement {
+  const prevX = gardenRig.position.x;
+  const prevY = gardenRig.position.y;
+  const prevCamZ = camera.position.z;
+
+  // Snap to centered hero framing for the screenshot
+  targetRigX = 0;
+  targetRigY = -0.95;
+  currentRigY = -0.95;
+  gardenRig.position.x = 0;
+  gardenRig.position.y = -0.95;
+  camera.position.z = 11.8;
+
+  renderer.render(scene, camera);
+
+  // Restore exact frame state
+  gardenRig.position.x = prevX;
+  gardenRig.position.y = prevY;
+  camera.position.z = prevCamZ;
+
+  return renderer.domElement;
+}
+
+// --- Wire Studio & UI Callbacks ---
+setupUI({
+  getConfig: () => bouquetConfig,
+  isSharedMode: () => isShared,
+  onBloomCustom: (species, color) => spawnFlower(species, color),
+  onUndoFlower: undoLastFlower,
+  onClearFlowers: clearAllFlowers,
+  onVaseChange: (vaseHex, rimHex) => {
+    bouquetConfig.vaseColor = vaseHex;
+    bouquetConfig.rimColor = rimHex;
+    setVaseColors(vaseHex, rimHex);
   },
-  triggerWatering,
-  toggleAtmosphere
-);
+  onNoteChange: (recipient, note) => {
+    bouquetConfig.recipient = recipient;
+    bouquetConfig.note = note;
+    renderTitleCanvas();
+  },
+  onWater: triggerWatering,
+  onToggleTheme: () => applyAtmosphere(!bouquetConfig.isNight),
+  onStudioToggle: handleStudioToggle,
+  onRequestShareCard: () =>
+    generateSpotifyStyleCard({
+      captureSnapshot: captureCenteredBouquet,
+      recipient: bouquetConfig.recipient,
+      note: bouquetConfig.note,
+      isNight: bouquetConfig.isNight,
+    }),
+});
 
 // --- User Interaction & Raycasting ---
 let isDragging = false;
@@ -269,6 +380,9 @@ const raycaster = new THREE.Raycaster();
 const mouseCoord = new THREE.Vector2();
 
 function onPointerDown(e: MouseEvent | TouchEvent): void {
+  const target = e.target as HTMLElement;
+  if (target && target.closest('.scrollable-panel, header, #dock-container')) return;
+
   isDragging = true;
   const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
   const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
@@ -294,6 +408,9 @@ function onPointerUp(): void {
 }
 
 function onClickOrTap(e: MouseEvent | TouchEvent): void {
+  const target = e.target as HTMLElement;
+  if (target && target.closest('.scrollable-panel, header, #dock-container')) return;
+
   const clientX = 'changedTouches' in e ? e.changedTouches[0].clientX : e.clientX;
   const clientY = 'changedTouches' in e ? e.changedTouches[0].clientY : e.clientY;
 
@@ -321,7 +438,7 @@ function onClickOrTap(e: MouseEvent | TouchEvent): void {
     }
 
     if (isPotHit || hitObj === vaseMesh || hitObj === soilMesh) {
-      spawnOneFlower();
+      spawnFlower('mix', null);
       hideInstruction();
       new TWEEN.Tween(vaseGroup.scale)
         .to({ x: 1.05, y: 0.95, z: 1.05 }, 120)
@@ -362,7 +479,9 @@ function animate(): void {
 
   gardenRig.rotation.y = currentRotationY;
   gardenRig.rotation.x = currentRotationX;
-  gardenRig.position.y = BASE_RIG_Y + Math.sin(elapsedTime * 1.5) * 0.04;
+  gardenRig.position.x += (targetRigX - gardenRig.position.x) * 0.1;
+  currentRigY += (targetRigY - currentRigY) * 0.1;
+  gardenRig.position.y = currentRigY + Math.sin(elapsedTime * 1.5) * 0.04;
 
   for (let i = 0; i < flowerInstances.length; i++) {
     const fl = flowerInstances[i];
@@ -389,8 +508,23 @@ function animate(): void {
   renderer.render(scene, camera);
 }
 
-for (let i = 0; i < 9; i++) {
-  setTimeout(() => spawnOneFlower(), i * 100);
+// --- Boot Scene (Either Shared URL Bouquet or Default 9 Flowers) ---
+if (bouquetConfig.isNight) {
+  applyAtmosphere(true, true);
+}
+
+if (isShared && bouquetConfig.flowers.length > 0) {
+  bouquetConfig.flowers.forEach((spec, idx) => {
+    setTimeout(() => {
+      const fl = createFlowerFromSpec(spec, idx > 3);
+      flowersGroup.add(fl);
+      flowerInstances.push(fl);
+    }, idx * 85);
+  });
+} else {
+  for (let i = 0; i < 9; i++) {
+    setTimeout(() => spawnFlower('mix', null, i > 2), i * 100);
+  }
 }
 
 animate();
