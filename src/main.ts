@@ -43,6 +43,7 @@ container.appendChild(renderer.domElement);
 
 // --- High-DPI Canvas Text Engine (Immune to Browser Dark-Mode Inversion) ---
 const titleCanvas = document.getElementById('title-canvas') as HTMLCanvasElement;
+const RTL_CHAR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0590-\u05FF]/;
 
 function renderTitleCanvas(): void {
   if (!titleCanvas) return;
@@ -60,19 +61,26 @@ function renderTitleCanvas(): void {
 
   ctx.clearRect(0, 0, width, height);
 
-  const recipientLabel =
-    bouquetConfig.recipient && bouquetConfig.recipient.toLowerCase() !== 'there'
-      ? `Some flowers for ${bouquetConfig.recipient}`
-      : 'Some flowers for you';
+  const hasCustomName = Boolean(
+    bouquetConfig.recipient && bouquetConfig.recipient.trim().toLowerCase() !== 'there'
+  );
+  const recipientLabel = hasCustomName
+    ? `Some flowers for ${bouquetConfig.recipient.trim()}`
+    : 'Some flowers for you';
 
   const titleSize = width < 280 ? 19 : 22;
-  ctx.font = `700 ${titleSize}px "Playfair Display", Georgia, serif`;
+  ctx.font = `700 ${titleSize}px "Playfair Display", "Vazirmatn", Georgia, serif`;
   ctx.fillStyle = bouquetConfig.isNight ? '#F3E8FF' : '#2D2D2D';
-  ctx.fillText(recipientLabel, 0, 28, width);
+  ctx.direction = RTL_CHAR.test(recipientLabel) ? 'rtl' : 'ltr';
+  ctx.textAlign = RTL_CHAR.test(recipientLabel) ? 'right' : 'left';
+  const xPos = RTL_CHAR.test(recipientLabel) ? width : 0;
+  ctx.fillText(recipientLabel, xPos, 28, width);
 
-  ctx.font = '500 11.5px "Plus Jakarta Sans", sans-serif';
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.font = '500 11.5px "Plus Jakarta Sans", "Vazirmatn", sans-serif';
   ctx.fillStyle = bouquetConfig.isNight ? '#D8B4FE' : '#5A5A5A';
-  ctx.fillText('Drag to spin • Tap the vase to blossom', 0, 52, width);
+  ctx.fillText('Drag to spin • Open Customize to design', 0, 52, width);
 }
 
 document.fonts.ready.then(() => renderTitleCanvas());
@@ -98,7 +106,7 @@ bouquetGlow.position.set(0, 1.8, 0);
 scene.add(bouquetGlow);
 
 // --- Positioned Rig ---
-const { gardenRig, vaseGroup, tagGroup, vaseMesh, soilMesh, setVaseColors } = createVaseAssembly();
+const { gardenRig, tagGroup, setVaseColors } = createVaseAssembly();
 setVaseColors(bouquetConfig.vaseColor, bouquetConfig.rimColor);
 
 let targetRigX = 0;
@@ -322,7 +330,6 @@ function captureCenteredBouquet(): HTMLCanvasElement {
   const prevY = gardenRig.position.y;
   const prevCamZ = camera.position.z;
 
-  // Snap to centered hero framing for the screenshot
   targetRigX = 0;
   targetRigY = -0.95;
   currentRigY = -0.95;
@@ -332,7 +339,6 @@ function captureCenteredBouquet(): HTMLCanvasElement {
 
   renderer.render(scene, camera);
 
-  // Restore exact frame state
   gardenRig.position.x = prevX;
   gardenRig.position.y = prevY;
   camera.position.z = prevCamZ;
@@ -369,8 +375,9 @@ setupUI({
     }),
 });
 
-// --- User Interaction & Raycasting ---
+// --- User Interaction & Raycasting (Rotate only; tapping the hanging tag opens Note) ---
 let isDragging = false;
+let pointerDownPos = { x: 0, y: 0 };
 let prevMousePos = { x: 0, y: 0 };
 let targetRotationY = 0.0;
 let targetRotationX = 0.05;
@@ -386,6 +393,7 @@ function onPointerDown(e: MouseEvent | TouchEvent): void {
   isDragging = true;
   const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
   const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
+  pointerDownPos = { x: clientX, y: clientY };
   prevMousePos = { x: clientX, y: clientY };
 }
 
@@ -414,39 +422,18 @@ function onClickOrTap(e: MouseEvent | TouchEvent): void {
   const clientX = 'changedTouches' in e ? e.changedTouches[0].clientX : e.clientX;
   const clientY = 'changedTouches' in e ? e.changedTouches[0].clientY : e.clientY;
 
+  // Ignore tap if user dragged more than 8px to rotate
+  const moveDist = Math.hypot(clientX - pointerDownPos.x, clientY - pointerDownPos.y);
+  if (moveDist > 8) return;
+
   mouseCoord.x = (clientX / window.innerWidth) * 2 - 1;
   mouseCoord.y = -(clientY / window.innerHeight) * 2 + 1;
 
   raycaster.setFromCamera(mouseCoord, camera);
-  const intersects = raycaster.intersectObjects(gardenRig.children, true);
+  const intersects = raycaster.intersectObjects(tagGroup.children, true);
 
   if (intersects.length > 0) {
-    const hitObj = intersects[0].object;
-    let isTagHit = false;
-    let isPotHit = false;
-
-    hitObj.traverseAncestors((ancestor) => {
-      if (ancestor.userData?.isTag) isTagHit = true;
-      if (ancestor.userData?.isPot) isPotHit = true;
-    });
-    if (hitObj.userData?.isTag) isTagHit = true;
-    if (hitObj.userData?.isPot) isPotHit = true;
-
-    if (isTagHit) {
-      document.getElementById('letter-btn')?.click();
-      return;
-    }
-
-    if (isPotHit || hitObj === vaseMesh || hitObj === soilMesh) {
-      spawnFlower('mix', null);
-      hideInstruction();
-      new TWEEN.Tween(vaseGroup.scale)
-        .to({ x: 1.05, y: 0.95, z: 1.05 }, 120)
-        .yoyo(true)
-        .repeat(1)
-        .easing(TWEEN.Easing.Quadratic.Out)
-        .start();
-    }
+    document.getElementById('letter-btn')?.click();
   }
 }
 

@@ -10,6 +10,16 @@ import {
 
 let toastTimer: number | undefined;
 
+const RTL_REGEX = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0590-\u05FF]/;
+
+export function applyAutoDirection(el: HTMLElement | null, text: string): boolean {
+    if (!el) return false;
+    const isRtl = RTL_REGEX.test(text);
+    el.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+    el.style.textAlign = isRtl ? 'right' : '';
+    return isRtl;
+}
+
 export function showToast(msg: string, icon = '🌸'): void {
     const toast = document.getElementById('toast');
     if (!toast) return;
@@ -60,14 +70,31 @@ export function setupUI(callbacks: StudioCallbacks): void {
         const recInput = document.getElementById('gift-recipient-input') as HTMLInputElement | null;
         const noteInput = document.getElementById('gift-note-input') as HTMLTextAreaElement | null;
 
-        const cleanName = cfg.recipient.trim() || 'there';
-        if (greetingEl) greetingEl.innerText = `Hey ${cleanName}!`;
-        if (bodyEl) bodyEl.innerText = `"${cfg.note}"`;
+        const hasCustomName = Boolean(cfg.recipient && cfg.recipient.trim() && cfg.recipient.trim() !== 'there');
+        const isPersianOrArabic = RTL_REGEX.test(cfg.recipient) || RTL_REGEX.test(cfg.note);
+        const greetingText = hasCustomName
+            ? isPersianOrArabic
+                ? `سلام ${cfg.recipient.trim()}!`
+                : `Hey ${cfg.recipient.trim()}!`
+            : 'Hey there!';
+
+        if (greetingEl) {
+            greetingEl.innerText = greetingText;
+            applyAutoDirection(greetingEl, greetingText);
+        }
+
+        if (bodyEl) {
+            bodyEl.innerText = `"${cfg.note}"`;
+            applyAutoDirection(bodyEl, cfg.note);
+        }
+
         if (recInput && document.activeElement !== recInput) {
-            recInput.value = cfg.recipient === 'there' ? '' : cfg.recipient;
+            recInput.value = hasCustomName ? cfg.recipient : '';
+            applyAutoDirection(recInput, recInput.value);
         }
         if (noteInput && document.activeElement !== noteInput) {
             noteInput.value = cfg.note;
+            applyAutoDirection(noteInput, noteInput.value);
         }
     }
 
@@ -161,10 +188,6 @@ export function setupUI(callbacks: StudioCallbacks): void {
     }
 
     // --- Wire Main Dock & Header Buttons ---
-    document.getElementById('bloom-btn')?.addEventListener('click', () => {
-        callbacks.onBloomCustom(selectedSpecies, selectedPetalColor);
-        hideInstruction();
-    });
     document.getElementById('customize-btn')?.addEventListener('click', openStudioDrawer);
     document.getElementById('close-studio-btn')?.addEventListener('click', closeStudioDrawer);
     document.getElementById('water-btn')?.addEventListener('click', callbacks.onWater);
@@ -313,6 +336,8 @@ export function setupUI(callbacks: StudioCallbacks): void {
         const cfg = callbacks.getConfig();
         const nextRec = recInput?.value.trim() || 'there';
         const nextNote = noteInput?.value.trim() || cfg.note;
+        applyAutoDirection(recInput, recInput?.value || '');
+        applyAutoDirection(noteInput, noteInput?.value || '');
         callbacks.onNoteChange(nextRec, nextNote);
         syncNoteDisplay();
     };

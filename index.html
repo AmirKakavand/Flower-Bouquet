@@ -8,7 +8,6 @@
   <meta name="color-scheme" content="light only" />
   <meta name="supported-color-schemes" content="light" />
   <title>A Little Bouquet for You 🌸</title>
-  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <meta name="description"
     content="A living 3D digital bouquet handcrafted just for you. Spin, water, and open your personal note." />
 
@@ -32,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Vazirmatn:wght@400;600;700&display=swap"
     rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
 
@@ -54,10 +53,11 @@
       user-select: none;
       -webkit-user-select: none;
       background-color: #FAF5EE;
+      font-family: 'Plus Jakarta Sans', 'Vazirmatn', sans-serif;
     }
 
     .serif-title {
-      font-family: 'Playfair Display', serif;
+      font-family: 'Playfair Display', 'Vazirmatn', serif;
     }
 
     .glass-card {
@@ -227,33 +227,27 @@
     <div id="instruction-pill" class="pulse-hint transition-opacity duration-700 pointer-events-none">
       <div
         class="glass-card px-4 py-2 rounded-full text-xs font-semibold text-neutral-800 flex items-center gap-2 shadow-sm whitespace-nowrap">
-        <span>✨ Tap the ceramic pot or Customize to craft yours</span>
+        <span>✨ Drag to spin • Open Customize to design</span>
       </div>
     </div>
 
     <div
-      class="pointer-events-auto glass-card px-3 py-2.5 sm:px-4 sm:py-3 rounded-3xl flex items-center gap-2 sm:gap-3 shadow-xl border border-white/60 transition-all duration-500"
+      class="pointer-events-auto glass-card px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-3xl flex items-center gap-2.5 sm:gap-3 shadow-xl border border-white/60 transition-all duration-500"
       id="action-dock">
-      <button id="bloom-btn"
-        class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-100/90 hover:bg-amber-200 text-amber-900 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm">
-        <span class="text-base">🌸</span>
-        <span>Bloom</span>
-      </button>
-
       <button id="customize-btn"
-        class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-purple-100/90 hover:bg-purple-200 text-purple-950 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm">
+        class="flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-purple-100/90 hover:bg-purple-200 text-purple-950 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm">
         <span class="text-base">🎨</span>
         <span>Customize</span>
       </button>
 
       <button id="water-btn"
-        class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-cyan-100/90 hover:bg-cyan-200 text-cyan-900 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm">
+        class="flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-cyan-100/90 hover:bg-cyan-200 text-cyan-900 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm">
         <span class="text-base">💧</span>
-        <span class="hidden sm:inline">Water</span>
+        <span>Water</span>
       </button>
 
       <button id="letter-btn"
-        class="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-rose-100/90 hover:bg-rose-200 text-rose-900 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm relative">
+        class="flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-rose-100/90 hover:bg-rose-200 text-rose-900 font-semibold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 shadow-sm relative">
         <span class="text-base">💌</span>
         <span>Note</span>
         <span class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full animate-bounce"></span>
@@ -366,14 +360,14 @@
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Recipient
               Name</label>
-            <input id="gift-recipient-input" type="text" maxlength="28" placeholder="e.g. Sarah, Mom, Bestie..."
+            <input id="gift-recipient-input" type="text" dir="auto" maxlength="28" placeholder="e.g. Mom, Dad, Lily..."
               class="w-full px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-medium text-neutral-800 focus:outline-none focus:border-amber-600" />
           </div>
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Custom Card
               Message</label>
-            <textarea id="gift-note-input" rows="2" maxlength="180"
-              placeholder="Write a sweet note to attach to this bouquet..."
+            <textarea id="gift-note-input" dir="auto" rows="2" maxlength="180"
+              placeholder="Write a sweet note (English, فارسی, عربي)..."
               class="w-full px-3 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-medium text-neutral-800 focus:outline-none focus:border-amber-600 resize-none"></textarea>
           </div>
         </div>
@@ -404,12 +398,13 @@
 
       <div class="text-center mb-4">
         <span class="text-[11px] uppercase tracking-widest text-amber-800/70 font-semibold">Special Delivery</span>
-        <h3 id="note-modal-greeting" class="serif-title text-2xl font-bold text-amber-950 mt-1">Hey there!</h3>
+        <h3 id="note-modal-greeting" dir="auto" class="serif-title text-2xl font-bold text-amber-950 mt-1">Hey there!
+        </h3>
       </div>
 
       <div
         class="bg-white/85 rounded-2xl p-5 border border-amber-100 text-neutral-700 text-sm leading-relaxed mb-5 shadow-sm relative">
-        <p id="note-modal-body" class="font-normal text-neutral-600 italic">
+        <p id="note-modal-body" dir="auto" class="font-normal text-neutral-600 italic">
           "I couldn't bring you real flowers today, so here are some on your screen instead 🌷"
         </p>
         <div class="mt-4 pt-3 border-t border-amber-100/80 flex items-center justify-between text-xs text-amber-900/70">
