@@ -162,7 +162,7 @@ export function generateFlowerSpec(
     speciesChoice: 'mix' | FlowerSpecies = 'mix',
     colorChoice: number | null = null
 ): FlowerSpec {
-    const seed = Math.floor(Math.random() * 1_000_000);
+    const seed = Math.floor(Math.random() * 0x10000);
     const rng = createSeededRandom(seed);
     const varieties: FlowerSpecies[] = ['tulip', 'daisy', 'lavender', 'fluffy'];
     const species = speciesChoice === 'mix' ? pickWithRng(varieties, rng) : speciesChoice;
