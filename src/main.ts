@@ -61,20 +61,35 @@ function renderTitleCanvas(): void {
 
   ctx.clearRect(0, 0, width, height);
 
-  const hasCustomName = Boolean(
-    bouquetConfig.recipient && bouquetConfig.recipient.trim().toLowerCase() !== 'there'
-  );
-  const recipientLabel = hasCustomName
-    ? `Some flowers for ${bouquetConfig.recipient.trim()}`
-    : 'Some flowers for you';
+  const rawName = bouquetConfig.recipient?.trim() || '';
+  const hasCustomName = Boolean(rawName && rawName.toLowerCase() !== 'there');
+  const isRtlName = RTL_CHAR.test(rawName);
 
   const titleSize = width < 280 ? 19 : 22;
   ctx.font = `700 ${titleSize}px "Playfair Display", "Vazirmatn", Georgia, serif`;
   ctx.fillStyle = bouquetConfig.isNight ? '#F3E8FF' : '#2D2D2D';
-  ctx.direction = RTL_CHAR.test(recipientLabel) ? 'rtl' : 'ltr';
-  ctx.textAlign = RTL_CHAR.test(recipientLabel) ? 'right' : 'left';
-  const xPos = RTL_CHAR.test(recipientLabel) ? width : 0;
-  ctx.fillText(recipientLabel, xPos, 28, width);
+
+  if (!hasCustomName) {
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+    ctx.fillText('Some flowers for you', 0, 28, width);
+  } else if (isRtlName) {
+    // Draw English prefix LTR, then append RTL name cleanly on the right end
+    const prefix = 'Some flowers for ';
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+    ctx.fillText(prefix, 0, 28, width);
+
+    const prefixWidth = ctx.measureText(prefix).width;
+    const nameMaxWidth = Math.max(40, width - prefixWidth);
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'left';
+    ctx.fillText(`\u2067${rawName}\u2069`, prefixWidth + 4, 28, nameMaxWidth);
+  } else {
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Some flowers for ${rawName}`, 0, 28, width);
+  }
 
   ctx.direction = 'ltr';
   ctx.textAlign = 'left';
@@ -82,7 +97,6 @@ function renderTitleCanvas(): void {
   ctx.fillStyle = bouquetConfig.isNight ? '#D8B4FE' : '#5A5A5A';
   ctx.fillText('Drag to spin • Open Customize to design', 0, 52, width);
 }
-
 document.fonts.ready.then(() => renderTitleCanvas());
 
 // --- Lighting Rig ---

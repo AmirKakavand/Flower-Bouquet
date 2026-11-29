@@ -5,6 +5,13 @@ export interface ShareCardOptions {
     isNight: boolean;
 }
 
+const RTL_CHAR =
+    /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u0590-\u05FF]/;
+
+function isRtlText(value: string): boolean {
+    return RTL_CHAR.test(value);
+}
+
 function drawRoundedRect(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -25,34 +32,59 @@ function drawRoundedRect(
 function wrapText(
     ctx: CanvasRenderingContext2D,
     text: string,
-    x: number,
+    leftX: number,
     y: number,
     maxWidth: number,
     lineHeight: number,
     maxLines = 4
 ): number {
-    const words = text.split(/\s+/);
+    const rtl = isRtlText(text);
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
     let line = '';
-    let lineCount = 0;
 
     for (let n = 0; n < words.length; n++) {
-        const testLine = line + words[n] + ' ';
+        const testLine = line ? `${line} ${words[n]}` : words[n];
         const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxWidth && n > 0) {
-            lineCount++;
-            if (lineCount >= maxLines) {
-                ctx.fillText(line.trim() + '…', x, y);
-                return y + lineHeight;
-            }
-            ctx.fillText(line.trim(), x, y);
-            line = words[n] + ' ';
-            y += lineHeight;
+        if (metrics.width > maxWidth && line) {
+            lines.push(line);
+            line = words[n];
+            if (lines.length >= maxLines) break;
         } else {
             line = testLine;
         }
     }
-    ctx.fillText(line.trim(), x, y);
-    return y + lineHeight;
+
+    if (line && lines.length < maxLines) {
+        lines.push(line);
+    } else if (lines.length === maxLines && words.length > 0 && line !== words[words.length - 1]) {
+        lines[maxLines - 1] = `${lines[maxLines - 1].replace(/…$/, '')}…`;
+    }
+
+    const prevDirection = ctx.direction;
+    const prevAlign = ctx.textAlign;
+
+    if (rtl) {
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        const rightX = leftX + maxWidth;
+
+        for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(`\u2067${lines[i]}\u2069`, rightX, y + i * lineHeight, maxWidth);
+        }
+    } else {
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'left';
+
+        for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(`\u2066${lines[i]}\u2069`, leftX, y + i * lineHeight, maxWidth);
+        }
+    }
+
+    ctx.direction = prevDirection;
+    ctx.textAlign = prevAlign;
+
+    return y + lines.length * lineHeight;
 }
 
 export async function generateSpotifyStyleCard(opts: ShareCardOptions): Promise<{
@@ -137,28 +169,63 @@ export async function generateSpotifyStyleCard(opts: ShareCardOptions): Promise<
 
     // 4. Typography & Gift Note Section
     const textX = innerX + 64;
+    const contentWidth = innerW - 128;
     let cursorY = snapY + snapH + 88;
 
-    ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+    ctx.font = '700 24px "Plus Jakarta Sans", "Vazirmatn", sans-serif';
     ctx.fillStyle = isNight ? '#D8B4FE' : '#9A6B42';
     ctx.fillText('✨ HANDCRAFTED 3D BOUQUET', textX, cursorY);
 
     cursorY += 68;
 
     const cleanRecipient = recipient.trim() || 'you';
-    ctx.font = '700 58px "Playfair Display", Georgia, serif';
+    ctx.font = '700 58px "Playfair Display", "Vazirmatn", Georgia, serif';
     ctx.fillStyle = isNight ? '#F3E8FF' : '#26221E';
-    ctx.fillText(`For ${cleanRecipient}`, textX, cursorY);
+
+    if (isRtlText(cleanRecipient)) {
+        // Match main app title: draw "For " LTR on the left, then isolate the RTL name right after it
+        const prefix = 'For ';
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'left';
+        ctx.fillText(prefix, textX, cursorY, contentWidth);
+
+        const prefixWidth = ctx.measureText(prefix).width;
+        const nameMaxWidth = Math.max(80, contentWidth - prefixWidth);
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'left';
+        ctx.fillText(
+            `\u2067${cleanRecipient}\u2069`,
+            textX + prefixWidth + 8,
+            cursorY,
+            nameMaxWidth
+        );
+    } else {
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'left';
+        ctx.fillText(`For ${cleanRecipient}`, textX, cursorY, contentWidth);
+    }
 
     cursorY += 64;
 
-    ctx.font = 'italic 400 34px "Plus Jakarta Sans", sans-serif';
+    const trimmedNote = note.trim();
+    const noteIsRtl = isRtlText(trimmedNote);
+    ctx.font = noteIsRtl
+        ? '400 36px "Vazirmatn", "Plus Jakarta Sans", sans-serif'
+        : 'italic 400 34px "Plus Jakarta Sans", "Vazirmatn", sans-serif';
     ctx.fillStyle = isNight ? '#CBD5E1' : '#574F47';
-    const quotedNote = `"${note.trim()}"`;
-    wrapText(ctx, quotedNote, textX, cursorY, innerW - 128, 48, 4);
+
+    const formattedNote = noteIsRtl
+        ? `«${trimmedNote}»`
+        : `"${trimmedNote}"`;
+    wrapText(ctx, formattedNote, textX, cursorY, contentWidth, 52, 4);
 
     // 5. Bottom Branding Bar
     const footerY = innerY + innerH - 64;
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
+
     ctx.beginPath();
     ctx.moveTo(textX, footerY - 46);
     ctx.lineTo(innerX + innerW - 64, footerY - 46);
